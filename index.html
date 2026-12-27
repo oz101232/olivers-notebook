@@ -1206,11 +1206,12 @@ async function migratePersonalId(){
 async function persist(){
   const ok=await Storage.write(state);
   if(!ok){try{localStorage.setItem('workbench_data',JSON.stringify(state));}catch(e){}}
+  _dirty=true;
   scheduleSyncPush();
 }
 
 /* ---------- 云端同步（Supabase REST，口令保护，last-write-wins） ---------- */
-let _syncTimer=null,_syncInterval=null,_syncBusy=false;
+let _syncTimer=null,_syncInterval=null,_syncBusy=false,_dirty=false;
 // 同步配置独立镜像到 localStorage，避免「从云端拉取覆盖」把手机刚填的 URL/Key 冲掉
 const SYNC_LS_KEY='ob_sync_v1';
 function saveSyncToLS(){try{localStorage.setItem(SYNC_LS_KEY,JSON.stringify(state.settings.sync||{}));}catch(e){}}
@@ -1256,14 +1257,15 @@ async function syncPull(){
       restoreSyncFromLS(); // 用本地镜像恢复 URL/Key，确保不被拉取冲掉
       await Storage.write(state).catch(()=>{});
       try{localStorage.setItem('workbench_data',JSON.stringify(state));}catch(e){}
+      _dirty=false;
       return true;
     }
     return false;
   }catch(e){console.warn('syncPull',e);return false;}
   finally{_syncBusy=false;}
 }
-async function syncPush(){
-  if(!syncReady()||_syncBusy)return false;
+async function syncPush(force){
+  if(!syncReady()||_syncBusy||(!_dirty&&!force))return false;
   _syncBusy=true;
   try{
     const s=state.settings.sync;
@@ -1271,6 +1273,7 @@ async function syncPush(){
     const r=await fetch(syncTableUrl(),{method:'POST',headers:Object.assign({'Prefer':'resolution=merge-duplicates,return=minimal'},syncHeaders()),body:JSON.stringify(payload)});
     if(!r.ok)throw new Error('推送失败 HTTP '+r.status);
     s.lastSync=Date.now();
+    _dirty=false;
     return true;
   }catch(e){console.warn('syncPush',e);return false;}
   finally{_syncBusy=false;}
@@ -1278,7 +1281,7 @@ async function syncPush(){
 function scheduleSyncPush(){if(!syncReady())return;if(_syncTimer)clearTimeout(_syncTimer);_syncTimer=setTimeout(()=>{syncPush().then(ok=>{if(ok)updateSyncBadge();});},1500);}
 async function syncNow(mode){ // mode: 'push' | 'pull'
   if(!syncReady()){toast('请先在「云同步」中填写 Supabase 信息并启用');return;}
-  if(mode==='push'){const ok=await syncPush();toast(ok?'已推送到云端':'推送失败，见控制台');if(ok)updateSyncBadge();}
+  if(mode==='push'){const ok=await syncPush(true);toast(ok?'已推送到云端':'推送失败，见控制台');if(ok)updateSyncBadge();}
   else{const ok=await syncPull();if(ok){render();toast('已从云端拉取并覆盖本地');}else toast('拉取失败或云端无数据');}
 }
 function syncInit(){
@@ -1286,7 +1289,8 @@ function syncInit(){
   if(!syncReady())return;
   syncPull().then(ok=>{if(ok){render();toast('已从云端同步');}updateSyncBadge();});
   if(_syncInterval)clearInterval(_syncInterval);
-  _syncInterval=setInterval(()=>{if(document.visibilityState==='visible')syncPush().then(ok=>{if(ok)updateSyncBadge();});},5*60*1000);
+  // 定时只拉取云端（静默标签页不再用旧本地状态覆盖云端）；本地改动由 persist→scheduleSyncPush 即时推送
+  _syncInterval=setInterval(()=>{if(document.visibilityState==='visible'&&!_dirty)syncPull().then(ok=>{if(ok){render();updateSyncBadge();}});},5*60*1000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncPull().then(ok=>{if(ok)render();});});
 }
 function updateSyncBadge(){
