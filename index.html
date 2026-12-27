@@ -781,7 +781,13 @@
   .cal-item.exam.partial{background:#fff8e8;border-left-color:#d99a1e}
   .exam-badge{font-size:10px;font-weight:600;color:#fff;background:var(--ok);border-radius:4px;padding:1px 5px;flex:0 0 auto}
   .exam-badge.partial{background:#d99a1e}
+  .exam-badge.daily{background:var(--brand)}
+  .cal-item.exam.daily{background:#f5f2ff;border-left-color:var(--brand)}
   .done-tag{background:#e8f6ee;color:#1f5c38}
+  .cal-todo-add{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 4px;padding:10px 12px;background:var(--panel);border:1px dashed var(--line);border-radius:10px}
+  .cal-todo-add select{padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;background:#fff}
+  .cal-todo-add input{flex:1;min-width:140px;padding:6px 9px;border:1px solid var(--line);border-radius:6px;font-size:12px}
+  .cal-todo-add .btn{flex:0 0 auto}
   .progress-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:#fdf0d4;color:#9a6f00;font-weight:600;white-space:nowrap}
   .tag.progress-tag{background:#fdf0d4;color:#9a6f00}
   @media(max-width:768px){
@@ -1721,10 +1727,10 @@ function viewCalendar(){
     }
     entries.forEach(e=>{
       if(e.type==='exam'){
-        const it=e.obj;const badge=e.kind==='lecture'?'听课':'做题';
+        const it=e.obj;const badge=e.kind==='lecture'?'听课':(it.daily?'待办':'做题');
         const partial=!it.done&&it.progress;
-        h+='<div class="cal-item exam '+(it.done?'done ':'')+(partial?'partial ':'')+'" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam">'+
-          '<span class="exam-badge'+(partial?' partial':'')+'">'+badge+'</span>'+
+        h+='<div class="cal-item exam '+(it.done?'done ':'')+(partial?'partial ':'')+(it.daily?'daily ':'')+'" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam">'+
+          '<span class="exam-badge'+(partial?' partial':'')+(it.daily?' daily':'')+'">'+badge+'</span>'+
           '<span class="cal-title">'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span>'+
           (it.done?'<span class="tag done-tag">已完成</span>':(partial?'<span class="tag progress-tag">◐ '+esc(it.progress)+'</span>':''))+
           '<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button>'+
@@ -1756,9 +1762,17 @@ function viewCalendar(){
     const dayNum=parseInt(current.calSel.slice(-2),10);
     if(calTab==='learnings'){
       const ex=(examByDay[dayNum]||[]);
+      const exams=state.learning&&state.learning.exams||[];
       h+='<div class="cal-day-items"><div class="group-title">'+current.calSel+'（'+ex.length+'）</div>';
       if(!ex.length)h+='<div class="empty">这一天没有学习任务。</div>';
-      ex.forEach(e=>{const it=e.item;const badge=e.kind==='lecture'?'听课':'做题';const partial=!it.done&&it.progress;h+='<div class="mini exam" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam"><span class="t">'+badge+'：'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span>'+(it.done?'<span class="tag">已完成</span>':(partial?'<span class="tag progress-tag">◐ '+esc(it.progress)+'</span>':''))+'<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button></div>';});
+      ex.forEach(e=>{const it=e.item;const badge=e.kind==='lecture'?'听课':(it.daily?'待办':'做题');const partial=!it.done&&it.progress;h+='<div class="mini exam'+(it.daily?' daily':'')+'" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam"><span class="t">'+badge+'：'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span><span class="m">'+(it.done?'<span class="tag">已完成</span>':(partial?'<span class="tag progress-tag">◐ '+esc(it.progress)+'</span>':''))+(it.daily?'<button class="exam-del-mini" data-action="cal-todo-del" data-exam="'+e.examId+'" data-item="'+it.id+'" title="删除该待办">×</button>':'')+'<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button></span></div>';});
+      if(exams.length){
+        const defExam=current.calTodoExam&&exams.some(x=>x.id===current.calTodoExam)?current.calTodoExam:exams[0].id;
+        h+='<div class="cal-todo-add" data-action="noop">'+
+          '<select id="calTodoExam">'+exams.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===defExam?' selected':'')+'>'+esc(shortExam(x.name))+'</option>').join('')+'</select>'+
+          '<input id="calTodoInput" placeholder="加一条每日 to-do，如：复习第4章错题">'+
+          '<button class="btn primary" data-action="cal-todo-add" data-date="'+current.calSel+'">+ 加到这天</button></div>';
+      }
       h+='</div>';
     }else{
       const arr=(byDay[dayNum]||[]).slice().sort((a,b)=>a.due.localeCompare(b.due));
@@ -4108,6 +4122,23 @@ document.addEventListener('click',e=>{
     case 'proj-menu':projMenu(id);break;
     case 'cal-tab':current.calTab=id;current.calSel=null;render();break;
     case 'cal-day':current.calSel=id;render();break;
+    case 'noop':break;
+    case 'cal-todo-add':{
+      const ds=t.dataset.date;const sel=$('#calTodoExam');const v=$('#calTodoInput');
+      const title=v?v.value.trim():'';
+      if(!title){toast('请输入 to-do 内容');break;}
+      const exId=sel?sel.value:'';
+      const ex=(state.learning&&state.learning.exams||[]).find(x=>x.id===exId);
+      if(!ex){toast('请选择科目');break;}
+      current.calTodoExam=exId;
+      ex.flexible.push({id:uid(),title,due:ds,daily:true,note:'',done:false});
+      persist();render();toast('已加到 '+ds);break;
+    }
+    case 'cal-todo-del':{
+      const ex=(state.learning&&state.learning.exams||[]).find(x=>x.id===t.dataset.exam);
+      if(ex){ex.flexible=ex.flexible.filter(x=>x.id!==t.dataset.item);persist();render();}
+      break;
+    }
     case 'toggle-done':{const t=state.todos.find(x=>x.id===id);if(t){t.status=t.status==='已完成'?'进行中':'已完成';persist();render();}break;}
     case 'toggle-exam':{const ex=(state.learning&&state.learning.exams||[]).find(x=>x.id===t.dataset.exam);if(!ex)break;const kind=t.dataset.kind||'lecture';const arr=kind==='lecture'?ex.lecture:ex.flexible;const it=arr&&arr.find(x=>x.id===t.dataset.item);if(it){it.done=!it.done;if(it.done)delete it.progress;persist();render();}break;}
     case 'cal-prev':stepMonth(-1);break;
