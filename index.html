@@ -507,6 +507,7 @@
     .cal-item .cal-title{display:none}
     .cal-item.exam .cal-title{display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:90px}
     .cal-item.exam .exam-badge{font-size:8px;padding:1px 3px}
+    .cal-item.exam .progress-tag{font-size:8px;padding:0 3px}
     .cal-item .cal-done,.cal-item .note-star{display:none}
     .cal-item .pers-badge,.cal-item .meet-badge{font-size:8px;padding:1px 2px}
     .cal-item .pri-dot{margin:0;width:5px;height:5px}
@@ -777,8 +778,12 @@
   .exam-del-mini:hover{background:#fdeef1}
   .exam-empty{font-size:13px;color:var(--sub);padding:10px 2px}
   .cal-item.exam{background:#f3f8ef;border-left:3px solid var(--ok)}
+  .cal-item.exam.partial{background:#fff8e8;border-left-color:#d99a1e}
   .exam-badge{font-size:10px;font-weight:600;color:#fff;background:var(--ok);border-radius:4px;padding:1px 5px;flex:0 0 auto}
+  .exam-badge.partial{background:#d99a1e}
   .done-tag{background:#e8f6ee;color:#1f5c38}
+  .progress-tag{font-size:10px;padding:1px 6px;border-radius:999px;background:#fdf0d4;color:#9a6f00;font-weight:600;white-space:nowrap}
+  .tag.progress-tag{background:#fdf0d4;color:#9a6f00}
   @media(max-width:768px){
     .exam-count{gap:12px;padding:14px}
     .exam-count-num{font-size:26px}
@@ -1695,7 +1700,7 @@ function viewCalendar(){
     const plants=(plantByDay[d]||[]);
     const exams=(examByDay[d]||[]);
     let over=calTab==='learnings'
-      ? exams.some(e=>!e.item.done&&daysBetween(today,ds)<0)
+      ? exams.some(e=>!e.item.done&&!e.item.progress&&daysBetween(today,ds)<0)
       : arr.some(t=>t.status!=='已完成'&&daysBetween(today,ds)< 0);
     const isToday=ds===today;
     const sel=current.calSel===ds;
@@ -1713,10 +1718,11 @@ function viewCalendar(){
     entries.forEach(e=>{
       if(e.type==='exam'){
         const it=e.obj;const badge=e.kind==='lecture'?'听课':'做题';
-        h+='<div class="cal-item exam '+(it.done?'done ':'')+'" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam">'+
-          '<span class="exam-badge">'+badge+'</span>'+
+        const partial=!it.done&&it.progress;
+        h+='<div class="cal-item exam '+(it.done?'done ':'')+(partial?'partial ':'')+'" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam">'+
+          '<span class="exam-badge'+(partial?' partial':'')+'">'+badge+'</span>'+
           '<span class="cal-title">'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span>'+
-          (it.done?'<span class="tag done-tag">已完成</span>':'')+
+          (it.done?'<span class="tag done-tag">已完成</span>':(partial?'<span class="tag progress-tag">◐ '+esc(it.progress)+'</span>':''))+
           '<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button>'+
           '</div>';
       }else if(e.type==='todo'){
@@ -1748,7 +1754,7 @@ function viewCalendar(){
       const ex=(examByDay[dayNum]||[]);
       h+='<div class="cal-day-items"><div class="group-title">'+current.calSel+'（'+ex.length+'）</div>';
       if(!ex.length)h+='<div class="empty">这一天没有学习任务。</div>';
-      ex.forEach(e=>{const it=e.item;const badge=e.kind==='lecture'?'听课':'做题';h+='<div class="mini exam" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam"><span class="t">'+badge+'：'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span>'+(it.done?'<span class="tag">已完成</span>':'')+'<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button></div>';});
+      ex.forEach(e=>{const it=e.item;const badge=e.kind==='lecture'?'听课':'做题';const partial=!it.done&&it.progress;h+='<div class="mini exam" data-action="jump" data-module="personal" data-view="learnings" data-sub="exam"><span class="t">'+badge+'：'+esc(shortExam(e.examName))+(it.title?('·'+esc(it.title)):'')+'</span>'+(it.done?'<span class="tag">已完成</span>':(partial?'<span class="tag progress-tag">◐ '+esc(it.progress)+'</span>':''))+'<button class="cal-done" data-action="toggle-exam" data-exam="'+e.examId+'" data-kind="'+e.kind+'" data-item="'+it.id+'" title="标记完成">'+((it.done)?'↺':'✓')+'</button></div>';});
       h+='</div>';
     }else{
       const arr=(byDay[dayNum]||[]).slice().sort((a,b)=>a.due.localeCompare(b.due));
@@ -2961,10 +2967,12 @@ function viewExam(embedded){
       '<div class="rnd-body"><div class="exam-list">';
     items.forEach(l=>{
       const wk=weekTag(l.planDate);
+      const partial=!l.done&&l.progress;
       h+='<div class="exam-row '+(l.done?'done':'')+'">'+
         '<button class="exam-chk" data-action="exam-lec-done" data-id="'+l.id+'">'+(l.done?'✓':'')+'</button>'+
         '<div class="exam-row-main"><div class="exam-row-title">'+(l.done?'<s>':'')+esc(l.title)+(l.done?'</s>':'')+'</div>'+
-        '<div class="exam-row-meta">'+(l.hours?('<span class="exam-tag">'+esc(l.hours)+'h</span>'):'')+(l.planDate?('<span class="exam-tag '+wk.cls+'">'+wk.label+'</span>'):'')+'</div></div>'+
+        '<div class="exam-row-meta">'+(l.hours?('<span class="exam-tag">'+esc(l.hours)+'h</span>'):'')+(l.planDate?('<span class="exam-tag '+wk.cls+'">'+wk.label+'</span>'):'')+(partial?('<span class="exam-tag progress-tag">◐ '+esc(l.progress)+'</span>'):'')+'</div></div>'+
+        '<button class="btn mini" data-action="exam-lec-progress" data-id="'+l.id+'" title="记录部分完成进度">'+(partial?'改进度':'记进度')+'</button>'+
         '<button class="btn mini" data-action="exam-lec-postpone" data-id="'+l.id+'"'+(l.planDate?'':' disabled')+'>推迟</button></div>';
     });
     h+='</div></div></div>';
@@ -2978,10 +2986,11 @@ function viewExam(embedded){
   if(!exam.flexible.length)h+='<div class="exam-empty">暂无做题 / 其他计划。</div>';
   h+='<div class="exam-list">';
   exam.flexible.forEach(f=>{
+    const partial=!f.done&&f.progress;
     h+='<div class="exam-row '+(f.done?'done':'')+'">'+
       '<button class="exam-chk" data-action="exam-flex-done" data-id="'+f.id+'">'+(f.done?'✓':'')+'</button>'+
       '<div class="exam-row-main"><div class="exam-row-title">'+(f.done?'<s>':'')+esc(f.title)+(f.done?'</s>':'')+'</div>'+
-      '<div class="exam-row-meta">'+(f.due?('<span class="exam-tag">截止 '+esc(f.due)+'</span>'):'<span class="exam-tag mute">灵活</span>')+(f.note?('<span class="exam-note">'+esc(f.note)+'</span>'):'')+'</div></div>'+
+      '<div class="exam-row-meta">'+(f.due?('<span class="exam-tag">截止 '+esc(f.due)+'</span>'):'<span class="exam-tag mute">灵活</span>')+(partial?('<span class="exam-tag progress-tag">◐ '+esc(f.progress)+'</span>'):'')+(f.note?('<span class="exam-note">'+esc(f.note)+'</span>'):'')+'</div></div>'+
       '<button class="exam-del-mini" data-action="exam-flex-del" data-id="'+f.id+'">×</button></div>';
   });
   h+='</div></div>';
@@ -4096,7 +4105,7 @@ document.addEventListener('click',e=>{
     case 'cal-tab':current.calTab=id;current.calSel=null;render();break;
     case 'cal-day':current.calSel=id;render();break;
     case 'toggle-done':{const t=state.todos.find(x=>x.id===id);if(t){t.status=t.status==='已完成'?'进行中':'已完成';persist();render();}break;}
-    case 'toggle-exam':{const ex=(state.learning&&state.learning.exams||[]).find(x=>x.id===t.dataset.exam);if(!ex)break;const kind=t.dataset.kind||'lecture';const arr=kind==='lecture'?ex.lecture:ex.flexible;const it=arr&&arr.find(x=>x.id===t.dataset.item);if(it){it.done=!it.done;persist();render();}break;}
+    case 'toggle-exam':{const ex=(state.learning&&state.learning.exams||[]).find(x=>x.id===t.dataset.exam);if(!ex)break;const kind=t.dataset.kind||'lecture';const arr=kind==='lecture'?ex.lecture:ex.flexible;const it=arr&&arr.find(x=>x.id===t.dataset.item);if(it){it.done=!it.done;if(it.done)delete it.progress;persist();render();}break;}
     case 'cal-prev':stepMonth(-1);break;
     case 'cal-next':stepMonth(1);break;
     case 'cal-today':{const _n=new Date();if(current.module==='share'){current.shYear=_n.getFullYear();current.shMonth=_n.getMonth();}else{current.calYear=_n.getFullYear();current.calMonth=_n.getMonth();}current.calSel=todayStr();render();break;}
@@ -4163,13 +4172,14 @@ document.addEventListener('click',e=>{
     case 'exam-tpl':examDownloadTpl();break;
     case 'exam-import-lecture':{const inp=$('#examLecFile');if(inp)inp.click();break;}
     case 'exam-import-flex':{const inp=$('#examFlexFile');if(inp)inp.click();break;}
-    case 'exam-lec-done':{const ex=examById();const it=ex&&ex.lecture.find(x=>x.id===id);if(it){it.done=!it.done;persist();render();}break;}
+    case 'exam-lec-done':{const ex=examById();const it=ex&&ex.lecture.find(x=>x.id===id);if(it){it.done=!it.done;if(it.done)delete it.progress;persist();render();}break;}
+    case 'exam-lec-progress':{const ex=examById();const it=ex&&ex.lecture.find(x=>x.id===id);if(!it)break;const v=prompt('记录部分完成进度（留空清除，例如「前2课」「3/6讲」）：',it.progress||'');if(v===null)break;const s=v.trim();if(s)it.progress=s;else delete it.progress;persist();render();break;}
     case 'exam-lec-postpone':{const ex=examById();const it=ex&&ex.lecture.find(x=>x.id===id);if(it&&it.planDate){it.planDate=addDays(it.planDate,7);persist();render();}break;}
     case 'exam-flex-add':{const ex=examById();const v=$('#examFlexInput');if(!ex)break;const title=v?v.value.trim():'';if(!title){toast('请输入任务');break;}ex.flexible.push({id:uid(),title,due:'',note:'',done:false});persist();render();break;}
     case 'exam-lec-add':{const ex=examById();const v=$('#examLecInput');const rs=$('#examLecRound');if(!ex)break;const title=v?v.value.trim():'';if(!title){toast('请输入章节名');break;}const rnd=rs&&rs.value?rs.value:'未分组';current.lastLecRound=rnd;ex.lecture.push({id:uid(),title,hours:'',planDate:'',round:rnd,done:false});persist();render();toast('已添加到「'+rnd+'」');break;}
     case 'exam-round-toggle':{if(!current.examRoundClosed)current.examRoundClosed={};const r=t.dataset.round;current.examRoundClosed[r]=!current.examRoundClosed[r];render();break;}
-    case 'week-done':{const ex=(state.learning.exams||[]).find(x=>x.id===t.dataset.exam);if(!ex)break;const arr=t.dataset.kind==='lec'?ex.lecture:ex.flexible;const it=arr&&arr.find(x=>x.id===t.dataset.id);if(it){it.done=!it.done;persist();render();}break;}
-    case 'exam-flex-done':{const ex=examById();const it=ex&&ex.flexible.find(x=>x.id===id);if(it){it.done=!it.done;persist();render();}break;}
+    case 'week-done':{const ex=(state.learning.exams||[]).find(x=>x.id===t.dataset.exam);if(!ex)break;const arr=t.dataset.kind==='lec'?ex.lecture:ex.flexible;const it=arr&&arr.find(x=>x.id===t.dataset.id);if(it){it.done=!it.done;if(it.done)delete it.progress;persist();render();}break;}
+    case 'exam-flex-done':{const ex=examById();const it=ex&&ex.flexible.find(x=>x.id===id);if(it){it.done=!it.done;if(it.done)delete it.progress;persist();render();}break;}
     case 'exam-flex-del':{const ex=examById();if(!ex)break;ex.flexible=ex.flexible.filter(x=>x.id!==id);persist();render();break;}
     case 'h902-new-region':openRegionForm();break;
     case 'h902-edit-region':openRegionForm(id);break;
